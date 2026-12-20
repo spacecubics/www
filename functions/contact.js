@@ -1,62 +1,59 @@
+async function verifyCaptcha(token, secret, remoteIp) {
+  const formData = new FormData();
+  formData.append("secret", secret);
+  formData.append("response", token);
+  formData.append("remoteip", remoteIp || "");
+
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    body: formData,
+  });
+  return response.json();
+}
+
+function slackSubmission({ name, email, role, message }) {
+  const position = Array.isArray(role) ? role.join(", ") : role;
+  return {
+    text: `📬 *New Contact Form Submission:*\n*Name:* ${name}\n*Email:* ${email}\n*Role:* ${position}\n*Message:* ${message}`,
+  };
+}
+
+async function sendToSlack(webhook, payload) {
+  const response = await fetch(webhook, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (response.ok) {
+    return new Response("Message sent to Slack", { status: 200 });
+  }
+
+  const error = await response.text();
+  return new Response(`Slack error: ${error}`, { status: 500 });
+}
+
 export const onRequestPost = async ({ request, env }) => {
   try {
-    // Read and parse incoming JSON request
     const body = await request.json();
-    const { name, email, role, message, website, captcha } = body;
+    const { name, email, message, website, captcha } = body;
 
     // Honeypot anti-spam check
     if (website && website.trim() !== "") {
       return new Response("Bot detected (honeypot)", { status: 400 });
     }
 
-    // Required field validation
     if (!name || !email || !message) {
       return new Response("Missing required fields", { status: 400 });
     }
 
-    // Validate Turnstile CAPTCHA
-    const secretKey = env.CAPTCHA_SECRET_KEY;
-    const remoteIp = request.headers.get("CF-Connecting-IP") || "";
+    const remoteIp = request.headers.get("CF-Connecting-IP");
+    await verifyCaptcha(captcha, env.CAPTCHA_SECRET_KEY, remoteIp);
 
-    const formData = new FormData();
-    formData.append("secret", secretKey);
-    formData.append("response", captcha);
-    formData.append("remoteip", remoteIp);
-
-    const verifyRes = await fetch(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        body: formData,
-      }
-    );
-
-    const verifyJson = await verifyRes.json();
-
-
-    // Prepare Slack message
-    const slackMessage = {
-      text: `📬 *New Contact Form Submission:*\n*Name:* ${name}\n*Email:* ${email}\n*Role:* ${Array.isArray(role) ? role.join(", ") : role}\n*Message:* ${message}`,
-    };
-
-    const slackWebhook = env.SLACK_WEBHOOK;
-    if (!slackWebhook) {
+    const payload = slackSubmission(body);
+    if (!env.SLACK_WEBHOOK) {
       return new Response("Missing Slack webhook", { status: 500 });
     }
-
-    const slackRes = await fetch(slackWebhook, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(slackMessage),
-    });
-
-    if (!slackRes.ok) {
-      const err = await slackRes.text();
-      return new Response(`Slack error: ${err}`, { status: 500 });
-    }
-
-    return new Response("Message sent to Slack", { status: 200 });
-
+    return await sendToSlack(env.SLACK_WEBHOOK, payload);
   } catch (err) {
     console.error("Server error:", err);
     return new Response(`Server error: ${err.message}`, { status: 500 });
