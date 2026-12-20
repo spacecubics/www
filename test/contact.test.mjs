@@ -9,7 +9,7 @@ const submission = {
   captcha: "token",
 };
 
-async function submit(t, { fields, env, replies = [] } = {}) {
+async function submit(t, { fields, env, verify, replies = [] } = {}) {
   const webhook = "https://example.com/webhook";
   const checks = [];
   const posts = [];
@@ -22,7 +22,7 @@ async function submit(t, { fields, env, replies = [] } = {}) {
     assert.equal(new URL(url).pathname, "/turnstile/v0/siteverify");
     assert.equal(posts.length, 0, "verification must precede delivery");
     checks.push(init.body);
-    return Response.json({ success: true });
+    return verify ? verify() : Response.json({ success: true });
   });
 
   const request = new Request("https://example.com/contact", {
@@ -60,6 +60,50 @@ for (const fields of [{ website: "filled" }, { name: "" }, { email: "" }, { mess
     assert.equal(response.status, 400);
     assert.equal(checks.length, 0);
     assert.equal(posts.length, 0);
+  });
+}
+
+for (const [reason, captcha] of [
+  ["missing", undefined], ["blank", "  "], ["non-string", {}], ["oversized", "x".repeat(2049)],
+]) {
+  test(`reject ${reason} tokens before any outbound request`, async t => {
+    const { response, checks, posts } = await submit(t, { fields: { captcha } });
+    assert.equal(response.status, 400);
+    assert.equal(checks.length, 0);
+    assert.equal(posts.length, 0);
+  });
+}
+
+test("missing verification key stops delivery", async t => {
+  const { response, checks, posts } = await submit(t, { env: { CAPTCHA_SECRET_KEY: "" } });
+  assert.equal(response.status, 503);
+  assert.equal(checks.length, 0);
+  assert.equal(posts.length, 0);
+});
+
+for (const [reason, verify, status] of [
+  ["invalid token", () => Response.json({ success: false }), 400],
+  ["expired or reused token", () => Response.json({
+    success: false, "error-codes": ["timeout-or-duplicate"],
+  }), 400],
+  ["invalid key", () => Response.json({
+    success: false, "error-codes": ["invalid-input-secret"],
+  }), 503],
+  ["verification service error", () => Response.json({
+    success: false, "error-codes": ["internal-error"],
+  }), 503],
+  ["non-boolean success", () => Response.json({ success: "true" }), 503],
+  ["missing verdict", () => Response.json({}), 503],
+  ["malformed response", () => new Response("unavailable"), 503],
+  ["HTTP error", () => Response.json({ success: true }, { status: 502 }), 503],
+  ["network error", () => { throw new Error("offline"); }, 503],
+]) {
+  test(`do not forward after a verification failure (${reason})`, async t => {
+    const { response, checks, posts } = await submit(t, { verify });
+    assert.equal(response.status, status);
+    assert.equal(checks.length, 1);
+    assert.equal(posts.length, 0);
+    assert.doesNotMatch(await response.text(), /test-key|invalid-input-secret|offline/);
   });
 }
 

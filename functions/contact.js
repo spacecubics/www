@@ -1,14 +1,48 @@
 async function verifyCaptcha(token, secret, remoteIp) {
+  const invalidToken = () => new Response("Please complete the CAPTCHA again.", { status: 400 });
+  const unavailable = () => new Response(
+    "CAPTCHA verification is unavailable. Please try again later.", { status: 503 }
+  );
+  if (typeof token !== "string" || !token.trim() || token.length > 2048) {
+    return invalidToken();
+  }
+  if (!secret?.trim()) {
+    return unavailable();
+  }
+
   const formData = new FormData();
   formData.append("secret", secret);
   formData.append("response", token);
-  formData.append("remoteip", remoteIp || "");
+  if (remoteIp) {
+    formData.append("remoteip", remoteIp);
+  }
 
-  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: formData,
-  });
-  return response.json();
+  let result;
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: formData,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      return unavailable();
+    }
+    result = await response.json();
+  } catch {
+    return unavailable();
+  }
+
+  if (result?.success === true) {
+    return null;
+  }
+
+  const errors = result?.["error-codes"] ?? [];
+  const serviceErrors = ["internal-error", "missing-input-secret", "invalid-input-secret"];
+  if (result?.success !== false || !Array.isArray(errors) ||
+      errors.some(code => serviceErrors.includes(code))) {
+    return unavailable();
+  }
+  return invalidToken();
 }
 
 function slackSubmission({ name, email, role, message }) {
@@ -47,7 +81,10 @@ export const onRequestPost = async ({ request, env }) => {
     }
 
     const remoteIp = request.headers.get("CF-Connecting-IP");
-    await verifyCaptcha(captcha, env.CAPTCHA_SECRET_KEY, remoteIp);
+    const captchaError = await verifyCaptcha(captcha, env.CAPTCHA_SECRET_KEY, remoteIp);
+    if (captchaError) {
+      return captchaError;
+    }
 
     const payload = slackSubmission(body);
     if (!env.SLACK_WEBHOOK) {
