@@ -54,8 +54,11 @@ for (const [form, role] of [["contact", null], ["application", "Engineer"]]) {
   });
 }
 
-for (const fields of [{ website: "filled" }, { name: "" }, { email: "" }, { message: "" }]) {
-  test(`reject invalid ${Object.keys(fields)[0]} before any outbound request`, async t => {
+for (const fields of [
+  { website: "filled" }, { name: "" }, { email: "" }, { message: "" },
+  { name: true }, { email: ["visitor@example.com"] }, { message: { text: "Question" } },
+]) {
+  test(`reject ${JSON.stringify(fields)} before any outbound request`, async t => {
     const { response, checks, posts } = await submit(t, { fields });
     assert.equal(response.status, 400);
     assert.equal(checks.length, 0);

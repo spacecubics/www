@@ -76,7 +76,7 @@ export const onRequestPost = async ({ request, env }) => {
       return new Response("Bot detected (honeypot)", { status: 400 });
     }
 
-    if (!name || !email || !message) {
+    if (![name, email, message].every(value => typeof value === "string" && value)) {
       return new Response("Missing required fields", { status: 400 });
     }
 
