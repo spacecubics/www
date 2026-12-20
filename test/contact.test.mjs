@@ -123,3 +123,64 @@ test("do not retry an ambiguous webhook failure", async t => {
   assert.equal(response.status, 500);
   assert.equal(posts.length, 1);
 });
+
+test("submissions are collapsible and start expanded", async t => {
+  const { posts } = await submit(t);
+  const [block] = posts[0].blocks;
+  assert.equal(block.type, "container");
+  assert.equal(block.is_collapsible, true);
+  assert.equal(block.default_collapsed, false);
+  assert.match(block.title.text, /Visitor \(visitor@example\.com\)/);
+  assert.deepEqual(block.child_blocks[0].text, { type: "plain_text", text: submission.message });
+  assert.equal(posts[0].unfurl_links, false);
+  assert.equal(posts[0].unfurl_media, false);
+});
+
+test("the application body includes all roles", async t => {
+  const { posts } = await submit(t, {
+    fields: { role: ["Engineer", "Designer"] },
+  });
+  const [block] = posts[0].blocks;
+  assert.equal(block.default_collapsed, false);
+  assert.match(block.child_blocks[0].text.text, /^Role: Engineer, Designer/);
+});
+
+test("long names and messages survive Slack's title, section and container limits", async t => {
+  const name = "あ".repeat(160);
+  const message = "あ".repeat(2999) + "📬\n".repeat(14000);
+  const { posts } = await submit(t, { fields: { name, message } });
+  const sections = posts[0].blocks.flatMap(block => {
+    assert.ok(block.title.text.length <= 150);
+    assert.ok(block.child_blocks.length <= 10);
+    assert.equal(block.default_collapsed, false);
+    return block.child_blocks;
+  });
+  for (const section of sections) {
+    assert.ok(Array.from(section.text.text).length <= 3000);
+    assert.ok(section.text.text.isWellFormed());
+  }
+  assert.equal(
+    sections.map(section => section.text.text).join(""),
+    `${name} (${submission.email})\n\n${message}`
+  );
+});
+
+test("retry a rejected block as complete plain text", async t => {
+  const { response, posts } = await submit(t, {
+    replies: [new Response("invalid_blocks", { status: 400 })],
+  });
+  assert.equal(response.status, 200);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].blocks, undefined);
+  assert.equal(posts[1].text, posts[0].text);
+  assert.ok(posts[1].text.includes(submission.email));
+  assert.ok(posts[1].text.includes(submission.message));
+});
+
+test("report failure when Slack also rejects the fallback", async t => {
+  const { response, posts } = await submit(t, {
+    replies: [new Response("invalid_payload", { status: 400 }), new Response("error", { status: 500 })],
+  });
+  assert.equal(response.status, 500);
+  assert.equal(posts.length, 2);
+});

@@ -47,8 +47,40 @@ async function verifyCaptcha(token, secret, remoteIp) {
 
 function slackSubmission({ name, email, role, message }) {
   const position = Array.isArray(role) ? role.join(", ") : role;
+  const form = position ? "Application" : "Contact";
+  const heading = `📬 ${form}`;
+  const sender = `${name} (${email})`;
+  let title = `${heading} · ${sender}`;
+  let body = position ? `Role: ${position}\n\n${message}` : message;
+
+  // Slack limits container titles to 150 characters. Keep long senders in the body.
+  if (title.length > 150 || /[\r\n]/.test(title)) {
+    title = heading;
+    body = `${sender}\n\n${body}`;
+  }
+
+  // Each section holds 3,000 characters and each container holds ten sections.
+  const sections = body.match(/.{1,3000}/gsu).map(text => ({
+    type: "section",
+    text: { type: "plain_text", text },
+  }));
+  const blocks = [];
+  for (let i = 0; i < sections.length; i += 10) {
+    blocks.push({
+      type: "container",
+      title: { type: "plain_text", text: title, emoji: true },
+      is_collapsible: true,
+      default_collapsed: false,
+      child_blocks: sections.slice(i, i + 10),
+    });
+  }
+
   return {
-    text: `📬 *New Contact Form Submission:*\n*Name:* ${name}\n*Email:* ${email}\n*Role:* ${position}\n*Message:* ${message}`,
+    text: `${title}\n${body}`,
+    mrkdwn: false,
+    unfurl_links: false,
+    unfurl_media: false,
+    blocks,
   };
 }
 
@@ -62,7 +94,13 @@ async function sendToSlack(webhook, payload) {
     return new Response("Message sent to Slack", { status: 200 });
   }
 
-  const error = await response.text();
+  // Retry only an explicit formatting rejection to avoid duplicate posts.
+  const error = (await response.text()).trim();
+  if (payload.blocks && response.status === 400 &&
+      ["invalid_blocks", "invalid_payload"].includes(error)) {
+    const { blocks, ...fallback } = payload;
+    return sendToSlack(webhook, fallback);
+  }
   return new Response(`Slack error: ${error}`, { status: 500 });
 }
 
