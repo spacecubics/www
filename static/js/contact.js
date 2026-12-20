@@ -14,9 +14,7 @@ document.addEventListener("DOMContentLoaded", function () {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
-    // No alert here since submitBtn is disabled before captcha solved
-    if (!captchaToken) {
-      // Just ignore submission or optionally console log
+    if (!captchaToken || submitBtn.disabled) {
       return;
     }
 
@@ -47,14 +45,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
       alert("✅ Message sent successfully!");
       form.reset();
-      captchaToken = null;
-      if (typeof turnstile !== "undefined" && turnstile.reset) {
-        turnstile.reset();
-      }
-      submitBtn.disabled = true; // disable submit until captcha solved again
     } catch (err) {
       alert(`❌ Failed to send message: ${err.message}`);
-      submitBtn.disabled = false;
+    } finally {
+      // A failed request can still consume a single-use token.
+      captchaToken = null;
+      submitBtn.disabled = true;
+      window.turnstile?.reset();
     }
   });
 });
