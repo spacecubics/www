@@ -45,10 +45,22 @@ async function verifyCaptcha(token, secret, remoteIp) {
   return invalidToken();
 }
 
-function slackSubmission({ name, email, role, message }) {
+function matchesSpamSender(email, senders = "") {
+  const address = email.trim().toLowerCase();
+  const domain = address.match(/^[^@\s]+@([^@\s]+)$/)?.[1];
+  if (!domain) {
+    return false;
+  }
+  return senders.split(/[,\n]/).some(entry => {
+    const sender = entry.trim().toLowerCase();
+    return sender === address || sender === domain;
+  });
+}
+
+function slackSubmission({ name, email, role, message }, spam) {
   const position = Array.isArray(role) ? role.join(", ") : role;
   const form = position ? "Application" : "Contact";
-  const heading = `📬 ${form}`;
+  const heading = spam ? `:spam: Possible spam · ${form}` : `📬 ${form}`;
   const sender = `${name} (${email})`;
   let title = `${heading} · ${sender}`;
   let body = position ? `Role: ${position}\n\n${message}` : message;
@@ -70,7 +82,7 @@ function slackSubmission({ name, email, role, message }) {
       type: "container",
       title: { type: "plain_text", text: title, emoji: true },
       is_collapsible: true,
-      default_collapsed: false,
+      default_collapsed: spam,
       child_blocks: sections.slice(i, i + 10),
     });
   }
@@ -124,11 +136,12 @@ export const onRequestPost = async ({ request, env }) => {
       return captchaError;
     }
 
-    const payload = slackSubmission(body);
     if (!env.SLACK_WEBHOOK) {
       return new Response("Missing Slack webhook", { status: 500 });
     }
-    return await sendToSlack(env.SLACK_WEBHOOK, payload);
+
+    const spam = matchesSpamSender(email, env.SPAM_SENDERS ?? env.SPAM_DOMAINS);
+    return await sendToSlack(env.SLACK_WEBHOOK, slackSubmission(body, spam));
   } catch (err) {
     console.error("Server error:", err);
     return new Response(`Server error: ${err.message}`, { status: 500 });

@@ -184,3 +184,87 @@ test("report failure when Slack also rejects the fallback", async t => {
   assert.equal(response.status, 500);
   assert.equal(posts.length, 2);
 });
+
+for (const senders of [undefined, "", " , \n", "example.org", "sub.example.com"]) {
+  test(`unlisted contact stays expanded with list ${JSON.stringify(senders)}`, async t => {
+    const { posts } = await submit(t, { env: { SPAM_SENDERS: senders } });
+    const [block] = posts[0].blocks;
+    assert.equal(block.default_collapsed, false);
+    assert.doesNotMatch(block.title.text, /:spam:/);
+  });
+}
+
+const env = { SPAM_SENDERS: " Example.COM, example.org\n Sales@Example.net " };
+for (const email of ["other@EXAMPLE.com", " person@example.org ", "sales@example.NET"]) {
+  test(`fold the application from ${email.trim()} without dropping the body`, async t => {
+    const { response, posts } = await submit(t, { env, fields: { email, role: "Engineer" } });
+    assert.equal(response.status, 200);
+    assert.equal(posts.length, 1);
+    const [block] = posts[0].blocks;
+    assert.equal(block.is_collapsible, true);
+    assert.equal(block.default_collapsed, true);
+    assert.equal(block.title.emoji, true);
+    assert.match(block.title.text, /^:spam: .*Application/);
+    assert.equal(block.child_blocks[0].text.text, `Role: Engineer\n\n${submission.message}`);
+  });
+}
+
+for (const email of [
+  "user@anexample.org", "user@foo.example.org", "user@example.org.jp", "example.org",
+  "user@example.net", "presales@example.net", "sales+tag@example.net",
+]) {
+  test(`forward ${email} without a spam flag or folding`, async t => {
+    const { response, posts } = await submit(t, { env, fields: { email } });
+    assert.equal(response.status, 200);
+    assert.equal(posts.length, 1);
+    const [block] = posts[0].blocks;
+    assert.equal(block.default_collapsed, false);
+    assert.doesNotMatch(block.title.text, /:spam:/);
+    assert.equal(block.child_blocks[0].text.text, submission.message);
+  });
+}
+
+for (const domain of ["foo.example.org", "example.org.jp"]) {
+  test(`fold ${domain} when listed explicitly`, async t => {
+    const { posts } = await submit(t, {
+      env: { SPAM_SENDERS: domain },
+      fields: { email: `user@${domain}` },
+    });
+    assert.equal(posts[0].blocks[0].default_collapsed, true);
+  });
+
+  test(`listing ${domain} leaves example.org expanded`, async t => {
+    const { posts } = await submit(t, {
+      env: { SPAM_SENDERS: domain },
+      fields: { email: "user@example.org" },
+    });
+    assert.equal(posts[0].blocks[0].default_collapsed, false);
+  });
+}
+
+test("honor the existing domain list when the sender list is unset", async t => {
+  const { posts } = await submit(t, { env: { SPAM_DOMAINS: "example.com" } });
+  assert.equal(posts[0].blocks[0].default_collapsed, true);
+});
+
+test("an explicitly empty sender list disables the old domain list", async t => {
+  const { posts } = await submit(t, { env: { SPAM_SENDERS: "", SPAM_DOMAINS: "example.com" } });
+  assert.equal(posts[0].blocks[0].default_collapsed, false);
+});
+
+test("fold every part of a long contact from a listed domain", async t => {
+  const message = "あ".repeat(30001);
+  const { posts } = await submit(t, { env, fields: { message } });
+  assert.equal(posts[0].blocks.length, 2);
+  assert.ok(posts[0].blocks.every(block => block.default_collapsed));
+  assert.ok(posts[0].text.includes(message));
+});
+
+test("a domain match cannot bypass CAPTCHA verification", async t => {
+  const { response, posts } = await submit(t, {
+    env,
+    verify: () => Response.json({ success: false }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(posts.length, 0);
+});

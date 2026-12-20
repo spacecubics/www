@@ -141,6 +141,41 @@ Required for contact form functionality:
 - `CAPTCHA_SECRET_KEY`: Cloudflare Turnstile secret
 - `SLACK_WEBHOOK`: Slack webhook URL for notifications
 
+### Contact and application notifications
+
+All submissions have a collapsible body. To flag repeat senders, add
+`SPAM_SENDERS` in the Pages project's **Settings → Variables and Secrets**.
+Select **Encrypt** and save the secret before deploying. Keep the list
+outside the repository.
+
+Separate entries with commas or newlines. You can mix full email addresses
+and domains, for example `sales@example.net,example.org`. An entry with
+`@` matches the complete address. An entry without `@` matches the entire
+domain after `@`.
+
+`SPAM_SENDERS` accepts literal strings only. The regexes below illustrate
+the comparison after the handler trims and lowercases both the sender's
+address and each entry.
+
+| Entry | Equivalent regex | Matches | Does not match |
+| --- | --- | --- | --- |
+| `sales@example.net` | `^sales@example\.net$` | `sales@example.net` | `support@example.net` |
+| `example.org` | `^[^@\s]+@example\.org$` | `user@example.org` | `user@anexample.org` |
+
+List each domain and subdomain separately. The entry `example.org` also
+leaves `user@example.org.jp` and `user@foo.example.org` unflagged.
+
+Anyone can enter an address, so prefer individual addresses for shared
+email providers.
+
+A match adds `:spam:` to the heading and starts the message collapsed.
+Other messages start expanded. The filter forwards the full message in
+either case. If `SPAM_SENDERS` is unset, the existing `SPAM_DOMAINS` list
+still applies. Set `SPAM_SENDERS` to an empty value to disable flagging.
+
+Run `node test/contact.test.mjs` to test delivery with a mock webhook
+and `node test/contact-form.test.mjs` to test retries in the form.
+
 ## Playwright Integration
 We use [Playwright](https://playwright.dev/) for Visual Regression
 Test (VRT).
