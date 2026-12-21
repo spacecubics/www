@@ -169,9 +169,22 @@ Anyone can enter an address, so prefer individual addresses for shared
 email providers.
 
 A match adds `:spam:` to the heading and starts the message collapsed.
-Other messages start expanded. The filter forwards the full message in
-either case. If `SPAM_SENDERS` is unset, the existing `SPAM_DOMAINS` list
-still applies. Set `SPAM_SENDERS` to an empty value to disable flagging.
+Other messages start expanded. If `SPAM_SENDERS` is unset, the existing
+`SPAM_DOMAINS` list still applies. Set `SPAM_SENDERS` to an empty value
+to disable flagging.
+
+Slack [truncates the top-level `text` field][slack-truncation] after
+**40,000 characters**, even when the incoming webhook reports success.
+The handler uses this field as the plain-text fallback.
+
+Our handler limits the complete notification to **10,000 Unicode code
+points**, including the heading, sender, role, and line breaks. At this
+limit the body fits in one collapsible container with at most four
+sections of 3,000 characters each. If the notification exceeds our limit,
+the handler returns HTTP 413 without posting to Slack. The form keeps
+the visitor's input so they can shorten it and retry.
+
+[slack-truncation]: https://docs.slack.dev/changelog/2018-truncating-really-long-messages/
 
 Run `node test/contact.test.mjs` to test delivery with a mock webhook
 and `node test/contact-form.test.mjs` to test retries in the form.

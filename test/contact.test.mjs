@@ -145,16 +145,16 @@ test("the application body includes all roles", async t => {
   assert.match(block.child_blocks[0].text.text, /^Role: Engineer, Designer/);
 });
 
-test("long names and messages survive Slack's title, section and container limits", async t => {
+test("keep a long name and a multi-section message in one container", async t => {
   const name = "あ".repeat(160);
-  const message = "あ".repeat(2999) + "📬\n".repeat(14000);
+  const message = "あ".repeat(2999) + "📬\n".repeat(3200);
   const { posts } = await submit(t, { fields: { name, message } });
-  const sections = posts[0].blocks.flatMap(block => {
-    assert.ok(block.title.text.length <= 150);
-    assert.ok(block.child_blocks.length <= 10);
-    assert.equal(block.default_collapsed, false);
-    return block.child_blocks;
-  });
+  assert.equal(posts[0].blocks.length, 1);
+  const [block] = posts[0].blocks;
+  assert.ok(block.title.text.length <= 150);
+  assert.equal(block.default_collapsed, false);
+  const sections = block.child_blocks;
+  assert.equal(sections.length, 4);
   for (const section of sections) {
     assert.ok(Array.from(section.text.text).length <= 3000);
     assert.ok(section.text.text.isWellFormed());
@@ -175,6 +175,39 @@ test("retry a rejected block as complete plain text", async t => {
   assert.equal(posts[1].text, posts[0].text);
   assert.ok(posts[1].text.includes(submission.email));
   assert.ok(posts[1].text.includes(submission.message));
+});
+
+const role = "Engineer";
+const applicationPrefix = `📬 Application · ${submission.name} (${submission.email})\nRole: ${role}\n\n`;
+const atLimit = "あ".repeat(10_000 - Array.from(applicationPrefix).length - 1) + "📬";
+
+test("deliver all 10,000 characters when the layout is rejected", async t => {
+  const { response, posts } = await submit(t, {
+    fields: { role, message: atLimit },
+    replies: [new Response("invalid_blocks", { status: 400 })],
+  });
+  assert.equal(response.status, 200);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].blocks, undefined);
+  assert.equal(posts[1].text, applicationPrefix + atLimit);
+});
+
+test("reject 10,001 formatted characters before posting to the webhook", async t => {
+  const { response, posts } = await submit(t, {
+    fields: { role, message: atLimit + "x" },
+  });
+  assert.equal(response.status, 413);
+  assert.match(await response.text(), /shorten.*10,000/i);
+  assert.equal(posts.length, 0);
+});
+
+test("reject oversized contacts even when their domain is listed", async t => {
+  const { response, posts } = await submit(t, {
+    fields: { message: "x".repeat(1_500_001) },
+    env: { SPAM_SENDERS: "example.com" },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(posts.length, 0);
 });
 
 test("report failure when Slack also rejects the fallback", async t => {
@@ -252,11 +285,13 @@ test("an explicitly empty sender list disables the old domain list", async t => 
   assert.equal(posts[0].blocks[0].default_collapsed, false);
 });
 
-test("fold every part of a long contact from a listed domain", async t => {
-  const message = "あ".repeat(30001);
+test("fold all sections of a long contact from a listed domain together", async t => {
+  const message = "あ".repeat(9001);
   const { posts } = await submit(t, { env, fields: { message } });
-  assert.equal(posts[0].blocks.length, 2);
-  assert.ok(posts[0].blocks.every(block => block.default_collapsed));
+  assert.equal(posts[0].blocks.length, 1);
+  const [block] = posts[0].blocks;
+  assert.equal(block.default_collapsed, true);
+  assert.equal(block.child_blocks.map(section => section.text.text).join(""), message);
   assert.ok(posts[0].text.includes(message));
 });
 

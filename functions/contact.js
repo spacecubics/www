@@ -1,3 +1,7 @@
+// Slack truncates the plain-text fallback after 40,000 characters.
+// Our lower limit keeps the entire body in one collapsible container.
+const SUBMISSION_TEXT_LIMIT = 10_000;
+
 async function verifyCaptcha(token, secret, remoteIp) {
   const invalidToken = () => new Response("Please complete the CAPTCHA again.", { status: 400 });
   const unavailable = () => new Response(
@@ -71,28 +75,33 @@ function slackSubmission({ name, email, role, message }, spam) {
     body = `${sender}\n\n${body}`;
   }
 
-  // Each section holds 3,000 characters and each container holds ten sections.
+  // Count Unicode code points without allocating an array for oversized input.
+  const text = `${title}\n${body}`;
+  let length = 0;
+  for (const _ of text) {
+    if (++length > SUBMISSION_TEXT_LIMIT) {
+      return null;
+    }
+  }
+
+  // At 10,000 characters we need at most four of the container's ten sections.
   const sections = body.match(/.{1,3000}/gsu).map(text => ({
     type: "section",
     text: { type: "plain_text", text },
   }));
-  const blocks = [];
-  for (let i = 0; i < sections.length; i += 10) {
-    blocks.push({
+
+  return {
+    text,
+    mrkdwn: false,
+    unfurl_links: false,
+    unfurl_media: false,
+    blocks: [{
       type: "container",
       title: { type: "plain_text", text: title, emoji: true },
       is_collapsible: true,
       default_collapsed: spam,
-      child_blocks: sections.slice(i, i + 10),
-    });
-  }
-
-  return {
-    text: `${title}\n${body}`,
-    mrkdwn: false,
-    unfurl_links: false,
-    unfurl_media: false,
-    blocks,
+      child_blocks: sections,
+    }],
   };
 }
 
@@ -141,7 +150,15 @@ export const onRequestPost = async ({ request, env }) => {
     }
 
     const spam = matchesSpamSender(email, env.SPAM_SENDERS ?? env.SPAM_DOMAINS);
-    return await sendToSlack(env.SLACK_WEBHOOK, slackSubmission(body, spam));
+    const payload = slackSubmission(body, spam);
+    if (!payload) {
+      const limit = SUBMISSION_TEXT_LIMIT.toLocaleString("en-US");
+      return new Response(
+        `Please shorten your submission and try again. The ${limit}-character limit includes all fields and formatting.`,
+        { status: 413 }
+      );
+    }
+    return await sendToSlack(env.SLACK_WEBHOOK, payload);
   } catch (err) {
     console.error("Server error:", err);
     return new Response(`Server error: ${err.message}`, { status: 500 });
