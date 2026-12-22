@@ -131,7 +131,7 @@ test("show the complete contact address below a short full-width heading", async
   assert.equal(block.width, "full");
   assert.equal(block.is_collapsible, true);
   assert.equal(block.default_collapsed, false);
-  assert.equal(block.title.text, "Contact · Visitor");
+  assert.deepEqual(block.title, { type: "plain_text", text: "Contact · Visitor" });
   const body = `${submission.email}\n\n${submission.message}`;
   assert.deepEqual(block.child_blocks[0].text, { type: "plain_text", text: body });
   assert.equal(posts[0].text, `Contact · Visitor\n${body}`);
@@ -244,6 +244,51 @@ for (const senders of [undefined, "", " , \n", "example.org", "sub.example.com"]
 }
 
 const env = { SPAM_SENDERS: " Example.COM, example.org\n Sales@Example.net " };
+test("keep the spam emoji and domain visible when a contact is folded", async t => {
+  const { posts } = await submit(t, { env });
+  const [block] = posts[0].blocks;
+  assert.equal(block.width, "full");
+  assert.equal(block.default_collapsed, true);
+  assert.equal(block.title, undefined);
+  assert.deepEqual(block.rich_text_title, {
+    type: "rich_text",
+    elements: [{
+      type: "rich_text_section",
+      elements: [
+        { type: "emoji", name: "spam" },
+        { type: "text", text: " Possible spam · Visitor · example.com" },
+      ],
+    }],
+  });
+  assert.equal(block.child_blocks[0].text.text, `${submission.email}\n\n${submission.message}`);
+});
+
+test("preserve a multiline name and the spam warning on plain-text retry", async t => {
+  const name = "First\nLast";
+  const { response, posts } = await submit(t, {
+    env,
+    fields: { name },
+    replies: [new Response("invalid_blocks", { status: 400 })],
+  });
+  assert.equal(response.status, 200);
+  const title = "Possible spam · example.com";
+  const [block] = posts[0].blocks;
+  assert.equal(block.rich_text_title.elements[0].elements[1].text, ` ${title}`);
+  assert.equal(posts[1].blocks, undefined);
+  assert.equal(posts[1].text, `${title}\n${name}\n${submission.email}\n\n${submission.message}`);
+});
+
+test("omit a domain that would overflow the spam title but keep the full address", async t => {
+  const email = `user@${longDomain}`;
+  const { posts } = await submit(t, {
+    env: { SPAM_SENDERS: longDomain },
+    fields: { email },
+  });
+  const [block] = posts[0].blocks;
+  assert.equal(block.rich_text_title.elements[0].elements[1].text, " Possible spam · Visitor");
+  assert.equal(block.child_blocks[0].text.text, `${email}\n\n${submission.message}`);
+});
+
 for (const email of ["other@EXAMPLE.com", " person@example.org ", "sales@example.NET"]) {
   test(`fold the application from ${email.trim()} without dropping the body`, async t => {
     const { response, posts } = await submit(t, { env, fields: { email, role: "Engineer" } });
@@ -252,9 +297,9 @@ for (const email of ["other@EXAMPLE.com", " person@example.org ", "sales@example
     const [block] = posts[0].blocks;
     assert.equal(block.is_collapsible, true);
     assert.equal(block.default_collapsed, true);
-    assert.equal(block.title.emoji, true);
-    const title = block.title.text;
-    assert.match(title, /^:spam: .*Application/);
+    const domain = email.trim().split("@")[1].toLowerCase();
+    const title = `Possible spam · Visitor · ${domain}`;
+    assert.equal(block.rich_text_title.elements[0].elements[1].text, ` ${title}`);
     const body = `${email}\nRole: Engineer\n\n${submission.message}`;
     assert.equal(block.child_blocks[0].text.text, body);
     assert.equal(posts[0].text, `${title}\n${body}`);

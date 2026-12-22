@@ -173,10 +173,12 @@ leaves `user@example.org.jp` and `user@foo.example.org` unflagged.
 Anyone can enter an address, so prefer individual addresses for shared
 email providers.
 
-A match adds `:spam:` to the heading and starts the message collapsed.
-Other messages start expanded. If `SPAM_SENDERS` is unset, the existing
-`SPAM_DOMAINS` list still applies. Set `SPAM_SENDERS` to an empty value
-to disable flagging.
+A match starts the message collapsed. Its rich text title shows the
+custom `:spam:` emoji, “Possible spam”, the sender's name, and the email
+domain if it fits. Other messages start expanded.
+
+If `SPAM_SENDERS` is unset, the existing `SPAM_DOMAINS` list still
+applies. Set `SPAM_SENDERS` to an empty value to disable flagging.
 
 Slack [truncates the top-level `text` field][slack-truncation] after
 **40,000 characters**, even when the incoming webhook reports success.

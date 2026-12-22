@@ -50,22 +50,45 @@ async function verifyCaptcha(token, secret, remoteIp) {
   return invalidToken();
 }
 
-function matchesSpamSender(email, senders = "") {
+function matchedSpamDomain(email, senders = "") {
   const address = email.trim().toLowerCase();
   const domain = address.match(/^[^@\s]+@([^@\s]+)$/)?.[1];
   if (!domain) {
-    return false;
+    return;
   }
-  return senders.split(/[,\n]/).some(entry => {
+  for (const entry of senders.split(/[,\n]/)) {
     const sender = entry.trim().toLowerCase();
-    return sender === address || sender === domain;
-  });
+    if (sender === address || sender === domain) {
+      return domain;
+    }
+  }
 }
 
-function slackSubmission({ name, email, role, message }, spam) {
+function slackTitle(title, spam) {
+  if (!spam) {
+    return { title: { type: "plain_text", text: title } };
+  }
+
+  // Plain-text container titles can display the literal emoji shortcode.
+  return {
+    rich_text_title: {
+      type: "rich_text",
+      elements: [{
+        type: "rich_text_section",
+        elements: [
+          { type: "emoji", name: "spam" },
+          { type: "text", text: ` ${title}` },
+        ],
+      }],
+    },
+  };
+}
+
+function slackSubmission({ name, email, role, message }, spamDomain) {
   const position = Array.isArray(role) ? role.join(", ") : role;
   const form = position ? "Application" : "Contact";
-  const heading = spam ? `:spam: Possible spam · ${form}` : form;
+  const spam = Boolean(spamDomain);
+  const heading = spam ? "Possible spam" : form;
   let title = `${heading} · ${name}`;
   const details = position ? `${email}\nRole: ${position}` : email;
   let body = `${details}\n\n${message}`;
@@ -74,6 +97,10 @@ function slackSubmission({ name, email, role, message }, spam) {
   if (title.length > CONTAINER_TITLE_LIMIT || /[\r\n]/.test(title)) {
     title = heading;
     body = `${name}\n${body}`;
+  }
+  const suffix = spam ? ` · ${spamDomain}` : "";
+  if (title.length + suffix.length <= CONTAINER_TITLE_LIMIT) {
+    title += suffix;
   }
 
   // Count Unicode code points without allocating an array for oversized input.
@@ -99,7 +126,7 @@ function slackSubmission({ name, email, role, message }, spam) {
     blocks: [{
       type: "container",
       width: "full",
-      title: { type: "plain_text", text: title, emoji: true },
+      ...slackTitle(title, spam),
       is_collapsible: true,
       default_collapsed: spam,
       child_blocks: sections,
@@ -151,8 +178,8 @@ export const onRequestPost = async ({ request, env }) => {
       return new Response("Missing Slack webhook", { status: 500 });
     }
 
-    const spam = matchesSpamSender(email, env.SPAM_SENDERS ?? env.SPAM_DOMAINS);
-    const payload = slackSubmission(body, spam);
+    const spamDomain = matchedSpamDomain(email, env.SPAM_SENDERS ?? env.SPAM_DOMAINS);
+    const payload = slackSubmission(body, spamDomain);
     if (!payload) {
       const limit = SUBMISSION_TEXT_LIMIT.toLocaleString("en-US");
       return new Response(
