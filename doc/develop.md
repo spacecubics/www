@@ -143,8 +143,13 @@ Required for contact form functionality:
 
 ### Contact and application notifications
 
-All submissions have a collapsible body. To flag repeat senders, add
-`SPAM_SENDERS` in the Pages project's **Settings → Variables and Secrets**.
+Each notification uses a full-width collapsible container. The title
+shows the form type and sender's name. The body shows the full email
+address, any roles, and the message. If the name contains a line break
+or makes the title too long, the handler moves it into the body.
+
+To flag repeat senders, add `SPAM_SENDERS` in the Pages project's
+**Settings → Variables and Secrets**.
 Select **Encrypt** and save the secret before deploying. Keep the list
 outside the repository.
 

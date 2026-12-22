@@ -1,6 +1,7 @@
 // Slack truncates the plain-text fallback after 40,000 characters.
 // Our lower limit keeps the entire body in one collapsible container.
 const SUBMISSION_TEXT_LIMIT = 10_000;
+const CONTAINER_TITLE_LIMIT = 150;
 
 async function verifyCaptcha(token, secret, remoteIp) {
   const invalidToken = () => new Response("Please complete the CAPTCHA again.", { status: 400 });
@@ -64,15 +65,15 @@ function matchesSpamSender(email, senders = "") {
 function slackSubmission({ name, email, role, message }, spam) {
   const position = Array.isArray(role) ? role.join(", ") : role;
   const form = position ? "Application" : "Contact";
-  const heading = spam ? `:spam: Possible spam · ${form}` : `📬 ${form}`;
-  const sender = `${name} (${email})`;
-  let title = `${heading} · ${sender}`;
-  let body = position ? `Role: ${position}\n\n${message}` : message;
+  const heading = spam ? `:spam: Possible spam · ${form}` : form;
+  let title = `${heading} · ${name}`;
+  const details = position ? `${email}\nRole: ${position}` : email;
+  let body = `${details}\n\n${message}`;
 
-  // Slack limits container titles to 150 characters. Keep long senders in the body.
-  if (title.length > 150 || /[\r\n]/.test(title)) {
+  // Keep the sender's name in the body if it won't fit on the title line.
+  if (title.length > CONTAINER_TITLE_LIMIT || /[\r\n]/.test(title)) {
     title = heading;
-    body = `${sender}\n\n${body}`;
+    body = `${name}\n${body}`;
   }
 
   // Count Unicode code points without allocating an array for oversized input.

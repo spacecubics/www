@@ -124,17 +124,29 @@ test("do not retry an ambiguous webhook failure", async t => {
   assert.equal(posts.length, 1);
 });
 
-test("submissions are collapsible and start expanded", async t => {
+test("show the complete contact address below a short full-width heading", async t => {
   const { posts } = await submit(t);
   const [block] = posts[0].blocks;
   assert.equal(block.type, "container");
   assert.equal(block.width, "full");
   assert.equal(block.is_collapsible, true);
   assert.equal(block.default_collapsed, false);
-  assert.match(block.title.text, /Visitor \(visitor@example\.com\)/);
-  assert.deepEqual(block.child_blocks[0].text, { type: "plain_text", text: submission.message });
+  assert.equal(block.title.text, "Contact · Visitor");
+  const body = `${submission.email}\n\n${submission.message}`;
+  assert.deepEqual(block.child_blocks[0].text, { type: "plain_text", text: body });
+  assert.equal(posts[0].text, `Contact · Visitor\n${body}`);
   assert.equal(posts[0].unfurl_links, false);
   assert.equal(posts[0].unfurl_media, false);
+});
+
+const longDomain = `${"a".repeat(60)}.${"b".repeat(60)}.example.org`;
+
+test("a long address does not displace the sender's name from the title", async t => {
+  const email = `${"v".repeat(30)}@${longDomain}`;
+  const { posts } = await submit(t, { fields: { email } });
+  const [block] = posts[0].blocks;
+  assert.equal(block.title.text, "Contact · Visitor");
+  assert.equal(block.child_blocks[0].text.text, `${email}\n\n${submission.message}`);
 });
 
 test("the application body includes all roles", async t => {
@@ -142,9 +154,11 @@ test("the application body includes all roles", async t => {
     fields: { role: ["Engineer", "Designer"] },
   });
   const [block] = posts[0].blocks;
+  assert.equal(block.title.text, "Application · Visitor");
   assert.equal(block.width, "full");
   assert.equal(block.default_collapsed, false);
-  assert.match(block.child_blocks[0].text.text, /^Role: Engineer, Designer/);
+  assert.equal(block.child_blocks[0].text.text,
+    `${submission.email}\nRole: Engineer, Designer\n\n${submission.message}`);
 });
 
 test("keep a long name and a multi-section message in one container", async t => {
@@ -153,7 +167,7 @@ test("keep a long name and a multi-section message in one container", async t =>
   const { posts } = await submit(t, { fields: { name, message } });
   assert.equal(posts[0].blocks.length, 1);
   const [block] = posts[0].blocks;
-  assert.ok(block.title.text.length <= 150);
+  assert.equal(block.title.text, "Contact");
   assert.equal(block.default_collapsed, false);
   const sections = block.child_blocks;
   assert.equal(sections.length, 4);
@@ -163,7 +177,7 @@ test("keep a long name and a multi-section message in one container", async t =>
   }
   assert.equal(
     sections.map(section => section.text.text).join(""),
-    `${name} (${submission.email})\n\n${message}`
+    `${name}\n${submission.email}\n\n${message}`
   );
 });
 
@@ -180,7 +194,7 @@ test("retry a rejected block as complete plain text", async t => {
 });
 
 const role = "Engineer";
-const applicationPrefix = `📬 Application · ${submission.name} (${submission.email})\nRole: ${role}\n\n`;
+const applicationPrefix = `Application · ${submission.name}\n${submission.email}\nRole: ${role}\n\n`;
 const atLimit = "あ".repeat(10_000 - Array.from(applicationPrefix).length - 1) + "📬";
 
 test("deliver all 10,000 characters when the layout is rejected", async t => {
@@ -239,8 +253,11 @@ for (const email of ["other@EXAMPLE.com", " person@example.org ", "sales@example
     assert.equal(block.is_collapsible, true);
     assert.equal(block.default_collapsed, true);
     assert.equal(block.title.emoji, true);
-    assert.match(block.title.text, /^:spam: .*Application/);
-    assert.equal(block.child_blocks[0].text.text, `Role: Engineer\n\n${submission.message}`);
+    const title = block.title.text;
+    assert.match(title, /^:spam: .*Application/);
+    const body = `${email}\nRole: Engineer\n\n${submission.message}`;
+    assert.equal(block.child_blocks[0].text.text, body);
+    assert.equal(posts[0].text, `${title}\n${body}`);
   });
 }
 
@@ -255,7 +272,7 @@ for (const email of [
     const [block] = posts[0].blocks;
     assert.equal(block.default_collapsed, false);
     assert.doesNotMatch(block.title.text, /:spam:/);
-    assert.equal(block.child_blocks[0].text.text, submission.message);
+    assert.equal(block.child_blocks[0].text.text, `${email}\n\n${submission.message}`);
   });
 }
 
@@ -293,7 +310,8 @@ test("fold all sections of a long contact from a listed domain together", async 
   assert.equal(posts[0].blocks.length, 1);
   const [block] = posts[0].blocks;
   assert.equal(block.default_collapsed, true);
-  assert.equal(block.child_blocks.map(section => section.text.text).join(""), message);
+  assert.equal(block.child_blocks.map(section => section.text.text).join(""),
+    `${submission.email}\n\n${message}`);
   assert.ok(posts[0].text.includes(message));
 });
 
