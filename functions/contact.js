@@ -97,6 +97,7 @@ function slackSubmission({ name, email, role, message }, spam) {
     unfurl_media: false,
     blocks: [{
       type: "container",
+      width: "full",
       title: { type: "plain_text", text: title, emoji: true },
       is_collapsible: true,
       default_collapsed: spam,

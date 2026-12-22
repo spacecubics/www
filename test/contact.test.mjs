@@ -128,6 +128,7 @@ test("submissions are collapsible and start expanded", async t => {
   const { posts } = await submit(t);
   const [block] = posts[0].blocks;
   assert.equal(block.type, "container");
+  assert.equal(block.width, "full");
   assert.equal(block.is_collapsible, true);
   assert.equal(block.default_collapsed, false);
   assert.match(block.title.text, /Visitor \(visitor@example\.com\)/);
@@ -141,6 +142,7 @@ test("the application body includes all roles", async t => {
     fields: { role: ["Engineer", "Designer"] },
   });
   const [block] = posts[0].blocks;
+  assert.equal(block.width, "full");
   assert.equal(block.default_collapsed, false);
   assert.match(block.child_blocks[0].text.text, /^Role: Engineer, Designer/);
 });
