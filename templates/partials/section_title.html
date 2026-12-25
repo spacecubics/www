@@ -1,8 +1,7 @@
 <header class="title-block section-title-block">
-  <div class="title-content section-title-content">
-    <div class="segment__title">{{ title }}</div>
-    <p class="segment__line1">{{ line1 }}</p>
-    <p class="segment__line2">{{ line2 }}</p>
-    <div class="segment__divider"></div>
-  </div>
+  <h1 class="segment__title">{{ title }}</h1>
+  {% if page.date %}
+    <time datetime="{{ page.date | date(format='%Y-%m-%d') }}">{{ page.date | date(format=date_format) }}</time>
+  {% endif %}
+  <div class="segment__divider"></div>
 </header>

@@ -1,12 +1,22 @@
 // News Article Styles
 .news-post {
-  .segment__title {
-    margin: 2rem 0 1rem;
-    line-height: normal;
+  .section-title-block {
+    margin-inline: min(3rem, 4vw);
+
+    time {
+      display: block;
+      color: var(--fg-muted-5);
+      font-size: var(--font-size-medium);
+    }
   }
 
-  .news-article-title {
-    letter-spacing: 2px;
+  .segment__title {
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+  }
+
+  .news-article {
+    margin-top: 3rem;
   }
 
   .news-article-content h2 {
