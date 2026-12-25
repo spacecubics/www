@@ -3,4 +3,7 @@ exclude = [
     '^https?://(www\.)?x\.com/',
     '^https?://ossjapan2026\.sched\.com(/|$)',
     '^https?://smallsat\.org(/|$)',
+    '^http://eng\.ksas\.or\.kr/$',
+    '^https://www\.space-one\.co\.jp/$',
+    '^https://sii\.or\.jp/space02/decision\.html$',
 ]
