@@ -43,11 +43,43 @@ jobs:
         run: |
           http-server public -p 1111 &
 
-      - name: Run lychee
+      - name: Install Lychee
         uses: lycheeverse/lychee-action@v2
         with:
-          args: >-
-            --config .lychee.toml
-            --verbose
-            --root-dir "$PWD/public"
-            "public/**/*.html"
+          args: --version
+          jobSummary: false
+
+      - name: Collect unique links
+        shell: bash
+        run: |
+          # Resolve relative links in their original pages before deduplicating.
+          # Lychee's dump mode only warns about malformed URLs.
+          if ! lychee --config .lychee.toml --root-dir "$PWD/public" \
+            --dump 'public/**/*.html' --output "$RUNNER_TEMP/urls" 2> "$RUNNER_TEMP/errors" ||
+            [[ -s "$RUNNER_TEMP/errors" ]]; then
+            cat "$RUNNER_TEMP/errors" >&2
+            exit 1
+          fi
+
+          # Plain text extraction can strip trailing punctuation from URLs.
+          LC_ALL=C sort -u "$RUNNER_TEMP/urls" |
+            sed 's/&/\&amp;/g; s/"/\&quot;/g; s|.*|<a href="&"></a>|' > "$RUNNER_TEMP/links.html"
+          if [[ ! -s "$RUNNER_TEMP/links.html" ]]; then
+            echo "No links found in the generated site." >&2
+            exit 1
+          fi
+
+      - name: Check each link once
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if ! lychee --config .lychee.toml --format markdown --mode task \
+            "$RUNNER_TEMP/links.html" | tee "$GITHUB_STEP_SUMMARY"; then
+            # Match <URL> entries in the report to their source pages without fetching again.
+            echo "Pages containing failed links"
+            lychee --config .lychee.toml --root-dir "$PWD/public" \
+              --dump --verbose 'public/**/*.html' |
+              awk 'NR == FNR { failed[$3] = 1; next } ("<" $1 ">") in failed' "$GITHUB_STEP_SUMMARY" -
+            exit 1
+          fi
