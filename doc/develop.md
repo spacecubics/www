@@ -27,6 +27,20 @@ Orange is used as an accent color (hover highlight, dividers, scroll bar, etc.)
 - **Alphanumeric**: [Montserrat](https://fonts.google.com/specimen/Montserrat)
 - **Japanese**: [Zen Kaku Gothic New](https://fonts.google.com/specimen/Zen+Kaku+Gothic+New)
 
+Use `title-heading` for page titles, homepage section titles and the
+navigation cards above the footer. Choose the heading level from the
+document structure. The shared rule in `sass/_title.scss` sets the size
+for both `h1` and `h2`.
+
+| Viewport width | Title size |
+| --- | --- |
+| Below 768px | 2rem |
+| 768px to 1023px | 2.5rem |
+| 1024px and wider | 3rem |
+
+Check long labels at 320px in both languages. Let titles wrap between
+words and keep individual words together where space allows.
+
 ### Components
 The site uses custom Tera components for reusable content.
 
