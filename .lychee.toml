@@ -1,3 +1,6 @@
+# A failed URL gets one attempt per run, just like a successful URL.
+max_retries = 0
+
 exclude = [
     '^https?://(www\.)?instagram\.com/',
     '^https?://(www\.)?x\.com/',
