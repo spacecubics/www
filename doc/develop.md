@@ -204,6 +204,32 @@ Test (VRT).
 Playwright is configured via `test/playwright.config.ts`.
 This file can be expanded to define test variables (URLs), and web server details.
 
+**Temporary workaround for web fonts**
+
+Google Fonts can serve different files under the same CSS family name and
+version. In one CI run, two identical stylesheet requests for Montserrat
+weights 300–700 returned different WOFF2 URLs. Both files were Montserrat
+v31 (embedded version 9.000). One covered weights 100–900 and the other
+300–700. At weight 400, 22 of 232 characters had different advance widths.
+[Our GitHub comment on google/fonts#11814][montserrat-report] includes both
+files and explains how to reproduce the differences with HarfBuzz.
+
+Switching only the font file in WebKit reproduced all 305 pixel differences
+in the privacy dialog comparison for PR #420. CI did not archive the
+baseline font, so we cannot verify which file it used.
+
+The workaround is a test-only hack. `test/tests/fonts.ts` intercepts the
+stylesheet request and serves both font families from packages pinned in
+`test/package.json`. This keeps the font files identical across both builds
+but bypasses live font delivery. Production still uses Google Fonts.
+
+The route matches the exact stylesheet URL in `templates/partials/head.html`.
+If you change that URL, update the route, font families, and weight ranges
+together. Revisit the workaround when repeated requests reliably select
+the same font files.
+
+[montserrat-report]: https://github.com/google/fonts/issues/11814#issuecomment-8053524954
+
 All Playwright related files are under `test/` directory. `cd test` to
 run the following commands.
 
