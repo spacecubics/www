@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { useLocalFonts } from './fonts';
 
 test.beforeEach(async ({ context }) => {
+  await useLocalFonts(context);
   await context.addInitScript(() => {
     window.localStorage.setItem('cookieClosed', 'true');
   });
