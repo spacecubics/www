@@ -59,10 +59,8 @@ explicit `<br>` tag for line breaks.
     should be two lines.
     ```
 
-On news pages, we use an `<h1>` tag outside the article, so the news
-title itself is an `<h2>`. This means you should only use level-3 or
-lower headers within the article. In other words, start from `###` or
-deeper for your section headings.
+The news template uses the article title as the `<h1>`. Start section
+headings in the article body with `##` and use `###` for subsections.
 
 ### Linking to Local Pages
 

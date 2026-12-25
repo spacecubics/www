@@ -59,9 +59,9 @@ requirement for all work:
 - Check every call site before changing a component's heading level.
 - Do not turn an unrelated issue into the complete #245 cleanup.
 
-News articles and job descriptions have intentional template-owned headings.
-Follow the content guidance in `README.md`: article and job body headings start
-at `h3`.
+Follow the content guidance in `README.md`. The news template uses the
+article title as the `h1`, so news body headings start at `h2`. The job
+template provides both `h1` and `h2`, so job body headings start at `h3`.
 
 ## Content and template conventions
 

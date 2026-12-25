@@ -1,4 +1,26 @@
 // News Article Styles
+.news-post {
+  .segment__title {
+    margin: 2rem 0 1rem;
+    line-height: normal;
+  }
+
+  .news-article-title {
+    letter-spacing: 2px;
+  }
+
+  .news-article-content h2 {
+    font-size: var(--font-size-x-large);
+    font-weight: 700;
+    letter-spacing: normal;
+  }
+
+  .news-article-content h3 {
+    font-size: var(--font-size-large);
+    font-weight: 500;
+  }
+}
+
 .news-article {
 	background: transparent;
 	margin-top: 6em;
