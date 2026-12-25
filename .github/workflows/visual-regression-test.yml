@@ -74,9 +74,9 @@ jobs:
         run: |
           "$ZOLA_BIN" build --base-url "http://127.0.0.1:1111"
 
-      - name: Run visual regression test
+      - name: Run Playwright tests against the PR
         working-directory: test
-        run: npx playwright test tests/visual-regression-test.spec.ts
+        run: npx playwright test
         id: vrt-test
         continue-on-error: true
 
