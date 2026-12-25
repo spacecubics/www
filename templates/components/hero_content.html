@@ -5,9 +5,7 @@
 		<div class="hero-text">
 			<p>{{ body | safe }}</p>
 			{% if bottom_title %}
-				<div class="hero-bottom-title">
-					<h2>{{ bottom_title }}</h2>
-				</div>
+        <h3 class="hero-bottom-title">{{ bottom_title }}</h3>
 			{% endif %}
 			{% if link and link_text %}
 				<div class="link-wrapper">

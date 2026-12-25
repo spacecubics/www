@@ -15,7 +15,9 @@
 </div>
 {% endblock page_overlay %}
 
-{% block content %}{{- section.content | safe -}}
+{% block content %}
+<h1 class="visually-hidden">{{ section.title }}</h1>
+{{- section.content | safe -}}
 {% include "partials/news_list.html" %}
 {%- if section.extra.prefooter_cards -%}
 <div class="section">
