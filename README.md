@@ -59,8 +59,9 @@ explicit `<br>` tag for line breaks.
     should be two lines.
     ```
 
-The news template uses the article title as the `<h1>`. Start section
-headings in the article body with `##` and use `###` for subsections.
+The news template combines `NEWS` and the article title in a single
+`<h1>`. Start section headings in the article body with `##` and use
+`###` for subsections.
 
 ### Linking to Local Pages
 
