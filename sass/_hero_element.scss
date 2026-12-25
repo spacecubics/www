@@ -25,16 +25,10 @@
 		.section-title-content {
 			text-align: left;
 
-			h1 {
-				font-size: 3rem !important;
-				font-weight: 950 !important;
-				color: #fff;
-				margin-top: 5rem;
-				margin-bottom: 0.2em;
-				font-family: 'Montserrat', 'Zen Kaku Gothic New', sans-serif;
-				letter-spacing: 0.1em;
-				white-space: nowrap;
-			}
+      .title-heading {
+        margin-top: 5rem;
+        margin-bottom: 0.2em;
+      }
 
 			title-description {
 				font-size: 0.6em;
@@ -79,11 +73,5 @@
 	}
 	.hero-section .section-title-content {
 		margin-left: 0.5rem;
-	}
-	.hero-section .section-title-content h1 {
-		white-space: normal !important;
-		overflow: visible !important;
-		text-overflow: unset !important;
-		font-size: 2rem !important;
 	}
 }
